@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MediaPipe YOLO Pinch Detect</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --bg: #0d1014;
+      --panel: rgba(14, 18, 24, 0.76);
+      --panel-strong: rgba(14, 18, 24, 0.92);
+      --line: rgba(255, 255, 255, 0.16);
+      --text: #f6f7f9;
+      --muted: #b9c0ca;
+      --accent: #42d6a4;
+      --accent-2: #f7c948;
+      --danger: #ff6b6b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      min-width: 320px;
+    }
+
+    .app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background:
+        radial-gradient(circle at 80% 12%, rgba(66, 214, 164, 0.16), transparent 28%),
+        linear-gradient(135deg, #11161c 0%, #151114 46%, #10151b 100%);
+    }
+
+    video,
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    video {
+      object-fit: fill;
+      transform: scaleX(-1);
+      opacity: 0.88;
+      filter: saturate(1.04) contrast(1.04);
+      background: #05070a;
+    }
+
+    canvas {
+      pointer-events: none;
+    }
+
+    .topbar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 3;
+    }
+
+    .brand,
+    .controls,
+    .counter {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      min-width: 220px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 3px solid var(--accent);
+      box-shadow: 0 0 18px rgba(66, 214, 164, 0.48);
+      flex: 0 0 auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.12;
+      font-weight: 720;
+      letter-spacing: 0;
+    }
+
+    .status {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .pinch-debug {
+      margin-top: 2px;
+      color: var(--accent-2);
+      font-size: 11px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      border-radius: 8px;
+    }
+
+    button {
+      height: 36px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0 12px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.1);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 680;
+      letter-spacing: 0;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .primary {
+      color: #062014;
+      background: var(--accent);
+    }
+
+    .primary:hover {
+      background: #5be4b5;
+    }
+
+    .danger {
+      color: #260707;
+      background: var(--danger);
+    }
+
+    .danger:hover {
+      background: #ff8585;
+    }
+
+    .slider {
+      display: grid;
+      grid-template-columns: auto 92px;
+      align-items: center;
+      gap: 8px;
+      padding: 0 4px 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent-2);
+      width: 92px;
+    }
+
+    .counter {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 94px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 760;
+    }
+
+    .count-number {
+      color: var(--accent-2);
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
+    }
+
+    .center-message {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .message-panel {
+      width: min(440px, calc(100vw - 36px));
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-strong);
+      padding: 18px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.34);
+    }
+
+    .message-panel strong {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 20px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    .message-panel span {
+      display: block;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .error-details {
+      display: none;
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid rgba(255, 107, 107, 0.38);
+      border-radius: 8px;
+      background: rgba(255, 107, 107, 0.09);
+      color: #ffd0d0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .error-details.is-visible {
+      display: block;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 720px) {
+      .topbar {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        flex-wrap: wrap;
+        align-items: stretch;
+      }
+
+      .brand {
+        width: 100%;
+        min-width: 0;
+      }
+
+      .controls {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-x: auto;
+      }
+
+      .counter {
+        min-width: 82px;
+      }
+
+      .slider {
+        grid-template-columns: auto 74px;
+      }
+
+      input[type="range"] {
+        width: 74px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" aria-label="MediaPipe pinch and YOLO detection app">
+    <video id="camera" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+
+    <section class="topbar" aria-label="controls">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div>
+          <h1>Pinch + YOLO Detect</h1>
+          <div class="status" id="status">엄지와 검지를 붙이면 원이 생깁니다</div>
+          <div class="pinch-debug" id="pinchDebug">MediaPipe 손, YOLO 감지 대기 중</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="primary" id="startButton" type="button">카메라 시작</button>
+        <button id="clearButton" type="button">지우기</button>
+        <div class="slider">
+          <label for="sensitivity">감도</label>
+          <input id="sensitivity" type="range" min="35" max="95" value="58">
+        </div>
+      </div>
+
+      <div class="counter" aria-live="polite">
+        <span>원</span>
+        <span class="count-number" id="circleCount">0</span>
+      </div>
+    </section>
+
+    <div class="center-message" id="centerMessage">
+      <div class="message-panel">
+        <strong id="messageTitle">카메라를 켜주세요</strong>
+        <span id="messageText">엄지와 검지를 붙이면 MediaPipe로 원이 찍히고, YOLO가 눈, 코, 입, 손 박스를 표시합니다.</span>
+        <pre class="error-details" id="errorDetails" aria-live="polite"></pre>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+  <script>
+    const video = document.getElementById("camera");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const centerMessage = document.getElementById("centerMessage");
+    const messageTitle = document.getElementById("messageTitle");
+    const messageText = document.getElementById("messageText");
+    const errorDetails = document.getElementById("errorDetails");
+    const startButton = document.getElementById("startButton");
+    const clearButton = document.getElementById("clearButton");
+    const sensitivity = document.getElementById("sensitivity");
+    const circleCount = document.getElementById("circleCount");
+    const pinchDebug = document.getElementById("pinchDebug");
+
+    const HANDS_VERSION = "0.4.1675469240";
+    const APP_VERSION = "mediapipe-yolo-20260712-1";
+    const YOLO_SERVER_ORIGIN = location.protocol === "file:" ? "http://localhost:8000" : "";
+    const YOLO_ENDPOINT = `${YOLO_SERVER_ORIGIN}/detect`;
+    const YOLO_HEALTH_ENDPOINT = `${YOLO_SERVER_ORIGIN}/health`;
+    const WRIST = 0;
+    const THUMB_TIP = 4;
+    const INDEX_MCP = 5;
+    const INDEX_TIP = 8;
+    const PINKY_MCP = 17;
+    const MAX_CIRCLES = 90;
+    const HAND_CONNECTIONS = [
+      [0, 1], [1, 2], [2, 3], [3, 4],
+      [0, 5], [5, 6], [6, 7], [7, 8],
+      [0, 9], [9, 10], [10, 11], [11, 12],
+      [0, 13], [13, 14], [14, 15], [15, 16],
+      [0, 17], [17, 18], [18, 19], [19, 20],
+      [5, 9], [9, 13], [13, 17]
+    ];
+    const YOLO_COLORS = {
+      eye: "rgba(83, 190, 255, 0.95)",
+      nose: "rgba(247, 201, 72, 0.95)",
+      mouth: "rgba(255, 112, 144, 0.95)",
+      hand: "rgba(66, 214, 164, 0.95)"
+    };
+
+    let handTracker = null;
+    let stream = null;
+    let running = false;
+    let lastVideoTime = -1;
+    let wasPinching = false;
+    let circles = [];
+    let lastPinchAt = 0;
+    let detectionFrameCount = 0;
+    let handsSeenCount = 0;
+    let latestHandResults = null;
+    let isSendingFrame = false;
+    let isSendingYoloFrame = false;
+    let lastYoloRequestAt = 0;
+    let latestYoloDetections = [];
+    let latestYoloImageSize = { width: 1, height: 1 };
+    let yoloAvailable = false;
+
+    const yoloCaptureCanvas = document.createElement("canvas");
+    const yoloCaptureCtx = yoloCaptureCanvas.getContext("2d", { willReadFrequently: true });
+
+    function setStatus(text, tone = "neutral") {
+      statusEl.textContent = text;
+      statusEl.style.color = tone === "hot" ? "var(--accent-2)" : tone === "error" ? "var(--danger)" : "var(--muted)";
+    }
+
+    setStatus(`엄지와 검지를 붙이면 원이 생깁니다 (${APP_VERSION})`);
+
+    function hideErrorDetails() {
+      errorDetails.textContent = "";
+      errorDetails.classList.remove("is-visible");
+      messageTitle.textContent = "카메라를 켜주세요";
+      messageText.textContent = "엄지와 검지를 붙이면 MediaPipe로 원이 찍히고, YOLO가 눈, 코, 입, 손 박스를 표시합니다.";
+    }
+
+    function stopCameraStream() {
+      if (!stream) {
+        return;
+      }
+
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+
+      stream = null;
+      video.srcObject = null;
+    }
+
+    function formatStartupError(error, stage) {
+      const name = error?.name || "Error";
+      const message = error?.message || String(error);
+      const lines = [
+        `실패 단계: ${stage === "camera" ? "카메라 권한/장치" : "MediaPipe 모델 로딩"}`,
+        `에러 이름: ${name}`,
+        `에러 내용: ${message}`
+      ];
+
+      if (stage === "camera") {
+        if (name === "NotAllowedError") {
+          lines.push("해결: Chrome 주소창 왼쪽 아이콘에서 카메라 권한을 허용하거나 macOS 설정 > 개인정보 보호 및 보안 > 카메라에서 Chrome을 켜주세요.");
+        } else if (name === "NotFoundError") {
+          lines.push("해결: 연결된 카메라가 있는지 확인해주세요.");
+        } else if (name === "NotReadableError") {
+          lines.push("해결: 다른 앱이 카메라를 사용 중이면 종료한 뒤 다시 시도해주세요.");
+        } else if (name === "TypeError" && !navigator.mediaDevices) {
+          lines.push("해결: 카메라는 보안 컨텍스트에서만 열립니다. 이 파일은 localhost로 여는 편이 가장 안정적입니다.");
+        }
+      } else {
+        if (message.includes("activeTexture")) {
+          lines.push("해결: 이 브라우저에서 MediaPipe의 WebGL 초기화가 실패했습니다. Chrome 설정에서 하드웨어 가속을 켠 뒤 Chrome을 재시작하거나, chrome://gpu 에서 WebGL 상태를 확인해주세요.");
+        } else {
+          lines.push("해결: 인터넷 연결을 확인하고 cdn.jsdelivr.net 및 storage.googleapis.com 접속이 막혀 있지 않은지 확인해주세요.");
+        }
+        lines.push("권장 실행: 이 폴더에서 로컬 서버를 켠 뒤 http://localhost:8000/index.html 로 열어주세요.");
+      }
+
+      if (location.protocol === "file:") {
+        lines.push("참고: 지금은 file://로 열려 있습니다. Chrome 카메라/모델 로딩 문제를 줄이려면 localhost 주소로 여는 것을 권장합니다.");
+      }
+
+      return lines.join("\n");
+    }
+
+    function showStartupError(error, stage) {
+      const detail = formatStartupError(error, stage);
+      messageTitle.textContent = "시작할 수 없습니다";
+      messageText.textContent = "아래 원인을 확인한 뒤 다시 시도해주세요.";
+      errorDetails.textContent = detail;
+      errorDetails.classList.add("is-visible");
+      centerMessage.classList.remove("hidden");
+      setStatus(stage === "camera" ? "카메라를 열 수 없습니다" : "MediaPipe를 열 수 없습니다", "error");
+    }
+
+    function resizeCanvas() {
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const width = Math.floor(window.innerWidth * dpr);
+      const height = Math.floor(window.innerHeight * dpr);
+
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function screenPoint(landmark) {
+      return {
+        x: (1 - landmark.x) * window.innerWidth,
+        y: landmark.y * window.innerHeight
+      };
+    }
+
+    function landmarkBounds(landmarks, indices, padding = 10) {
+      const points = indices
+        .map((index) => landmarks[index])
+        .filter(Boolean)
+        .map(screenPoint);
+
+      if (!points.length) {
+        return null;
+      }
+
+      const xs = points.map((point) => point.x);
+      const ys = points.map((point) => point.y);
+      const left = Math.max(0, Math.min(...xs) - padding);
+      const top = Math.max(0, Math.min(...ys) - padding);
+      const right = Math.min(window.innerWidth, Math.max(...xs) + padding);
+      const bottom = Math.min(window.innerHeight, Math.max(...ys) + padding);
+
+      return {
+        x: left,
+        y: top,
+        width: Math.max(8, right - left),
+        height: Math.max(8, bottom - top)
+      };
+    }
+
+    function drawDetectionBox(label, box, color) {
+      if (!box) {
+        return;
+      }
+
+      ctx.save();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = "rgba(5, 9, 12, 0.72)";
+      ctx.strokeRect(box.x, box.y, box.width, box.height);
+
+      ctx.font = "700 13px system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textBaseline = "top";
+      const labelWidth = ctx.measureText(label).width + 14;
+      const labelHeight = 22;
+      const labelY = Math.max(0, box.y - labelHeight);
+      ctx.fillRect(box.x, labelY, labelWidth, labelHeight);
+      ctx.fillStyle = color;
+      ctx.fillText(label, box.x + 7, labelY + 4);
+      ctx.restore();
+    }
+
+    function pinchDistance(thumb, index) {
+      return Math.hypot(thumb.x - index.x, thumb.y - index.y);
+    }
+
+    function landmarkDistance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function handScale(landmarks) {
+      return Math.max(
+        landmarkDistance(landmarks[WRIST], landmarks[INDEX_MCP]),
+        landmarkDistance(landmarks[WRIST], landmarks[PINKY_MCP]),
+        landmarkDistance(landmarks[INDEX_MCP], landmarks[PINKY_MCP]),
+        0.001
+      );
+    }
+
+    function currentThreshold() {
+      return 0.18 + Number(sensitivity.value) / 350;
+    }
+
+    function isPinchingGesture(landmarks) {
+      const distance = pinchDistance(landmarks[THUMB_TIP], landmarks[INDEX_TIP]);
+      const scale = handScale(landmarks);
+      const ratio = distance / scale;
+      const threshold = currentThreshold();
+
+      return {
+        distance,
+        ratio,
+        scale,
+        threshold,
+        pinching: ratio < threshold
+      };
+    }
+
+    function createCircle(x, y, strength) {
+      const hue = Math.round(150 + Math.random() * 120);
+      const radius = Math.max(18, Math.min(82, 90 - strength * 900));
+
+      circles.push({
+        x,
+        y,
+        radius,
+        hue,
+        born: performance.now()
+      });
+
+      if (circles.length > MAX_CIRCLES) {
+        circles = circles.slice(circles.length - MAX_CIRCLES);
+      }
+
+      circleCount.textContent = String(circles.length);
+    }
+
+    function drawCircles(now) {
+      for (const circle of circles) {
+        const age = Math.min(1, (now - circle.born) / 620);
+        const pulse = Math.sin(age * Math.PI);
+        const radius = circle.radius + pulse * 9;
+
+        ctx.beginPath();
+        ctx.arc(circle.x, circle.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${circle.hue}, 88%, 56%, 0.18)`;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = `hsla(${circle.hue}, 90%, 66%, 0.92)`;
+        ctx.stroke();
+      }
+    }
+
+    function drawHand(landmarks, isPinching) {
+      const points = landmarks.map(screenPoint);
+      const box = landmarkBounds(landmarks, landmarks.map((_, index) => index), 18);
+
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isPinching ? "rgba(247, 201, 72, 0.92)" : "rgba(66, 214, 164, 0.72)";
+
+      for (const [start, end] of HAND_CONNECTIONS) {
+        ctx.beginPath();
+        ctx.moveTo(points[start].x, points[start].y);
+        ctx.lineTo(points[end].x, points[end].y);
+        ctx.stroke();
+      }
+
+      for (let i = 0; i < points.length; i += 1) {
+        const point = points[i];
+        const isTip = i === THUMB_TIP || i === INDEX_TIP;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, isTip ? 6 : 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = isTip ? "rgba(247, 201, 72, 0.96)" : "rgba(255, 255, 255, 0.82)";
+        ctx.fill();
+      }
+
+      if (isPinching) {
+        drawDetectionBox("pinch", box, "rgba(247, 201, 72, 0.95)");
+      }
+    }
+
+    function drawYoloDetections(now) {
+      const age = now - lastYoloRequestAt;
+      if (!latestYoloDetections.length || age > 1400) {
+        return;
+      }
+
+      const scaleX = window.innerWidth / latestYoloImageSize.width;
+      const scaleY = window.innerHeight / latestYoloImageSize.height;
+
+      for (const detection of latestYoloDetections) {
+        const label = `${detection.label} ${Math.round(detection.confidence * 100)}%`;
+        drawDetectionBox(label, {
+          x: detection.x * scaleX,
+          y: detection.y * scaleY,
+          width: detection.width * scaleX,
+          height: detection.height * scaleY
+        }, YOLO_COLORS[detection.label] || "rgba(255, 255, 255, 0.95)");
+      }
+    }
+
+    async function checkYoloServer() {
+      try {
+        const response = await fetch(YOLO_HEALTH_ENDPOINT, { cache: "no-store" });
+        const data = await response.json();
+        yoloAvailable = Boolean(data.ok);
+        return yoloAvailable;
+      } catch (error) {
+        console.warn(error);
+        yoloAvailable = false;
+        return false;
+      }
+    }
+
+    async function sendYoloFrame(now) {
+      if (!yoloAvailable || isSendingYoloFrame || now - lastYoloRequestAt < 240) {
+        return;
+      }
+
+      isSendingYoloFrame = true;
+      lastYoloRequestAt = now;
+
+      try {
+        const targetWidth = 416;
+        const targetHeight = Math.max(180, Math.round(targetWidth * window.innerHeight / window.innerWidth));
+        yoloCaptureCanvas.width = targetWidth;
+        yoloCaptureCanvas.height = targetHeight;
+
+        yoloCaptureCtx.save();
+        yoloCaptureCtx.clearRect(0, 0, targetWidth, targetHeight);
+        yoloCaptureCtx.translate(targetWidth, 0);
+        yoloCaptureCtx.scale(-1, 1);
+        yoloCaptureCtx.drawImage(video, 0, 0, targetWidth, targetHeight);
+        yoloCaptureCtx.restore();
+
+        const response = await fetch(YOLO_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image: yoloCaptureCanvas.toDataURL("image/jpeg", 0.72)
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`YOLO server returned ${response.status}`);
+        }
+
+        const data = await response.json();
+        latestYoloImageSize = {
+          width: data.imageWidth || targetWidth,
+          height: data.imageHeight || targetHeight
+        };
+        latestYoloDetections = data.detections || [];
+      } catch (error) {
+        console.warn(error);
+        yoloAvailable = false;
+        latestYoloDetections = [];
+        setStatus("YOLO 서버 연결이 끊겼습니다", "error");
+      } finally {
+        isSendingYoloFrame = false;
+      }
+    }
+
+    async function loadHandTracker() {
+      if (handTracker) {
+        return handTracker;
+      }
+
+      if (typeof Hands === "undefined") {
+        throw new Error("MediaPipe Hands script was not loaded");
+      }
+
+      setStatus("MediaPipe Hands 로딩 중...");
+      handTracker = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${HANDS_VERSION}/${file}`
+      });
+
+      handTracker.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.25,
+        minTrackingConfidence: 0.25
+      });
+
+      handTracker.onResults((results) => {
+        latestHandResults = results;
+      });
+
+      return handTracker;
+    }
+
+    async function startCamera() {
+      startButton.disabled = true;
+      centerMessage.classList.add("hidden");
+      hideErrorDetails();
+
+      let stage = "camera";
+      try {
+        setStatus("카메라 권한 요청 중...");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        stage = "mediapipe";
+        await loadHandTracker();
+        const yoloReady = await checkYoloServer();
+
+        running = true;
+        setStatus(yoloReady ? `MediaPipe + YOLO 실행 중 (${APP_VERSION})` : "YOLO 서버 없이 MediaPipe만 실행 중", yoloReady ? "neutral" : "error");
+        requestAnimationFrame(renderLoop);
+      } catch (error) {
+        console.error(error);
+        stopCameraStream();
+        startButton.disabled = false;
+        showStartupError(error, stage);
+      }
+    }
+
+    function handleHandResults(results, now) {
+      detectionFrameCount += 1;
+      const hands = results.multiHandLandmarks || results.landmarks || [];
+
+      if (!hands.length) {
+        wasPinching = false;
+        pinchDebug.textContent = `프레임 ${detectionFrameCount} / 손 ${handsSeenCount} / YOLO ${latestYoloDetections.length}`;
+        setStatus(detectionFrameCount > 45 ? "손 전체를 밝은 곳에서 보여주세요" : "손을 화면에 보여주세요");
+        return;
+      }
+
+      handsSeenCount += 1;
+      const landmarks = hands[0];
+      const thumb = landmarks[THUMB_TIP];
+      const index = landmarks[INDEX_TIP];
+      const pinch = isPinchingGesture(landmarks);
+      const pinching = pinch.pinching;
+      pinchDebug.textContent = `손 ${handsSeenCount} / YOLO ${latestYoloDetections.length} / 거리 ${pinch.ratio.toFixed(2)} / 기준 ${pinch.threshold.toFixed(2)}`;
+
+      drawHand(landmarks, pinching);
+
+      if (pinching && !wasPinching && now - lastPinchAt > 260) {
+        const thumbPoint = screenPoint(thumb);
+        const indexPoint = screenPoint(index);
+        createCircle(
+          (thumbPoint.x + indexPoint.x) / 2,
+          (thumbPoint.y + indexPoint.y) / 2,
+          pinch.distance
+        );
+        lastPinchAt = now;
+      }
+
+      wasPinching = pinching;
+      setStatus(pinching ? "붙임 감지" : "엄지와 검지를 붙여보세요", pinching ? "hot" : "neutral");
+    }
+
+    async function renderLoop(now) {
+      if (!running) {
+        return;
+      }
+
+      resizeCanvas();
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      drawCircles(now);
+      drawYoloDetections(now);
+
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.currentTime !== lastVideoTime && !isSendingFrame) {
+        isSendingFrame = true;
+        try {
+          sendYoloFrame(now);
+          await handTracker.send({ image: video });
+          if (latestHandResults) {
+            handleHandResults(latestHandResults, performance.now());
+          }
+        } catch (error) {
+          console.error(error);
+          running = false;
+          startButton.disabled = false;
+          showStartupError(error, "mediapipe");
+          return;
+        } finally {
+          isSendingFrame = false;
+        }
+        lastVideoTime = video.currentTime;
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    startButton.addEventListener("click", startCamera);
+
+    clearButton.addEventListener("click", () => {
+      circles = [];
+      circleCount.textContent = "0";
+    });
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+  </script>
+</body>
+</html>

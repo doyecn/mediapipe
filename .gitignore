@@ -1,0 +1,11 @@
+.DS_Store
+.venv/
+.venv39/
+.ultralytics/
+.matplotlib/
+.pycache/
+__pycache__/
+runs/
+*.cache
+*.pt
+!outputs/.gitkeep
